@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Tic‑Tac‑Toe — Single File</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#10b981;--muted:#94a3b8;--light:#e6eef8}
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;font-family:Inter,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:linear-gradient(180deg,#061021 0%,#071629 100%);color:var(--light);display:flex;align-items:center;justify-content:center;padding:24px}
+
+    .wrap{width:100%;max-width:860px}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border:1px solid rgba(255,255,255,0.04);padding:20px;border-radius:14px;box-shadow:0 6px 30px rgba(2,6,23,0.5)}
+
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+    h1{font-size:20px;margin:0}
+    .controls{display:flex;gap:8px;align-items:center}
+    select,input[type=button],button{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--light);padding:8px 10px;border-radius:8px;cursor:pointer}
+    .muted{color:var(--muted);font-size:13px}
+
+    .main{display:grid;grid-template-columns:260px 1fr;gap:18px}
+    .left{display:flex;flex-direction:column;gap:12px}
+
+    .score{display:flex;gap:10px}
+    .score .item{background:rgba(255,255,255,0.02);padding:10px;border-radius:8px;flex:1;text-align:center}
+    .board{width:100%;max-width:520px;aspect-ratio:1/1;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:8px;border-radius:12px;background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.02));}
+    .cell{background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.02));display:flex;align-items:center;justify-content:center;font-size:56px;border-radius:10px;user-select:none;cursor:pointer;border:1px solid rgba(255,255,255,0.03)}
+    .cell.disabled{cursor:not-allowed;opacity:0.8}
+
+    .footer{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:12px}
+
+    .small{font-size:13px;color:var(--muted)}
+    .winner{background:linear-gradient(90deg,var(--accent),#06b6d4);-webkit-background-clip:text;background-clip:text;color:transparent;font-weight:600}
+
+    @media (max-width:720px){.main{grid-template-columns:1fr;}.board{max-width:100%;aspect-ratio:1/1}}
+  </style>
+</head>
+<body>
+  <div class="wrap card" role="application" aria-label="Tic-tac-toe">
+    <header>
+      <h1>Tic‑Tac‑Toe</h1>
+      <div class="controls">
+        <label class="muted" for="mode">Mode</label>
+        <select id="mode" title="Choose play mode">
+          <option value="pvp">Player vs Player</option>
+          <option value="pvc">Player vs Computer</option>
+        </select>
+        <button id="restart">Restart</button>
+      </div>
+    </header>
+
+    <div class="main">
+      <div class="left">
+        <div class="score">
+          <div class="item">
+            <div class="muted">X (You)</div>
+            <div id="scoreX">0</div>
+          </div>
+          <div class="item">
+            <div class="muted">O (CPU / Player 2)</div>
+            <div id="scoreO">0</div>
+          </div>
+          <div class="item">
+            <div class="muted">Draws</div>
+            <div id="scoreD">0</div>
+          </div>
+        </div>
+
+        <div style="margin-top:8px">
+          <div class="muted">Status</div>
+          <div id="status" class="small">X to move</div>
+        </div>
+
+        <div style="margin-top:12px">
+          <div class="muted">Options</div>
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button id="undo">Undo</button>
+            <button id="hint">Hint</button>
+          </div>
+          <div class="muted" style="margin-top:8px">Tip: Click a cell to place a mark. Use "Player vs Computer" for single-player.</div>
+        </div>
+      </div>
+
+      <div>
+        <div id="board" class="board" role="grid" aria-label="tic-tac-toe board">
+          <!-- 9 cells inserted by JS -->
+        </div>
+
+        <div class="footer">
+          <div class="small">Built with HTML/CSS/JS — single file</div>
+          <div>
+            <button id="copy">Copy HTML</button>
+            <button id="download">Download</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  // Tic-Tac-Toe single-file implementation with optional AI (minimax)
+  (function(){
+    const boardEl = document.getElementById('board');
+    const statusEl = document.getElementById('status');
+    const modeEl = document.getElementById('mode');
+    const restartBtn = document.getElementById('restart');
+    const undoBtn = document.getElementById('undo');
+    const hintBtn = document.getElementById('hint');
+    const copyBtn = document.getElementById('copy');
+    const downloadBtn = document.getElementById('download');
+
+    const scoreX = document.getElementById('scoreX');
+    const scoreO = document.getElementById('scoreO');
+    const scoreD = document.getElementById('scoreD');
+
+    let state = Array(9).fill(null); // board cells: 'X'|'O'|null
+    let current = 'X';
+    let running = true;
+    let history = [];
+    let scores = {X:0,O:0,D:0};
+
+    const winLines = [
+      [0,1,2],[3,4,5],[6,7,8],
+      [0,3,6],[1,4,7],[2,5,8],
+      [0,4,8],[2,4,6]
+    ];
+
+    function renderBoard(){
+      boardEl.innerHTML = '';
+      state.forEach((cell,i)=>{
+        const d = document.createElement('div');
+        d.className = 'cell' + (cell ? ' disabled' : '');
+        d.setAttribute('role','button');
+        d.setAttribute('tabindex',0);
+        d.setAttribute('data-i',i);
+        d.innerHTML = cell ? escapeHtml(cell) : '';
+        d.addEventListener('click', onCellClick);
+        d.addEventListener('keydown', (e)=>{ if(e.key==='Enter' || e.key===' ') onCellClick(e) });
+        boardEl.appendChild(d);
+      });
+    }
+
+    function onCellClick(e){
+      if(!running) return;
+      const i = Number(e.currentTarget.dataset.i);
+      if(state[i]) return; // occupied
+
+      if(modeEl.value==='pvc' && current==='O') return; // CPU's turn locked
+
+      makeMove(i, current);
+
+      if(modeEl.value==='pvc' && running && current==='O'){
+        // after player move, if still running, let CPU play
+        setTimeout(()=>{ cpuTurn(); }, 220);
+      }
+    }
+
+    function makeMove(i, player, record=true){
+      if(state[i] || !running) return false;
+      if(record) history.push({state: state.slice(), current});
+      state[i] = player;
+      current = player==='X' ? 'O' : 'X';
+      renderBoard();
+      evaluate();
+      return true;
+    }
+
+    function evaluate(){
+      const winner = checkWinner(state);
+      if(winner){
+        running = false;
+        statusEl.innerHTML = winner==='D' ? 'Draw' : `<span class="winner">${winner} wins</span>`;
+        if(winner!=='D') scores[winner]++;
+        else scores.D++;
+        updateScores();
+        highlightWinningLine(state, winner);
+      } else {
+        statusEl.textContent = `${current} to move`;
+      }
+    }
+
+    function checkWinner(s){
+      for(const line of winLines){
+        const [a,b,c] = line;
+        if(s[a] && s[a]===s[b] && s[a]===s[c]) return s[a];
+      }
+      if(s.every(Boolean)) return 'D';
+      return null;
+    }
+
+    function highlightWinningLine(s, winner){
+      if(!winner || winner==='D') return;
+      for(const line of winLines){
+        const [a,b,c] = line;
+        if(s[a] && s[a]===s[b] && s[a]===s[c]){
+          // find cells
+          [a,b,c].forEach(i=>{
+            const el = boardEl.querySelector(`[data-i='${i}']`);
+            if(el) el.style.boxShadow = 'inset 0 0 0 3px rgba(16,185,129,0.08), 0 6px 18px rgba(16,185,129,0.06)';
+          });
+          break;
+        }
+      }
+    }
+
+    function updateScores(){ scoreX.textContent = scores.X; scoreO.textContent = scores.O; scoreD.textContent = scores.D; }
+
+    // Basic minimax AI for perfect play
+    function cpuTurn(){
+      if(!running) return;
+      const best = findBestMove(state, 'O');
+      if(best!=null) makeMove(best, 'O');
+    }
+
+    function findBestMove(boardArr, aiPlayer){
+      // if board empty, pick center for speed
+      if(boardArr.every(v=>v===null)) return 4;
+      const human = aiPlayer==='O' ? 'X' : 'O';
+      let bestScore = -Infinity; let bestMove = null;
+
+      for(let i=0;i<9;i++){
+        if(!boardArr[i]){
+          boardArr[i] = aiPlayer;
+          const score = minimax(boardArr, 0, false, aiPlayer, human);
+          boardArr[i] = null;
+          if(score>bestScore){ bestScore = score; bestMove = i; }
+        }
+      }
+      return bestMove;
+    }
+
+    function minimax(boardArr, depth, isMax, aiPlayer, human){
+      const winner = checkWinner(boardArr);
+      if(winner===aiPlayer) return 10 - depth;
+      if(winner===human) return depth - 10;
+      if(winner==='D') return 0;
+
+      if(isMax){
+        let best = -Infinity;
+        for(let i=0;i<9;i++){
+          if(!boardArr[i]){ boardArr[i]=aiPlayer; best = Math.max(best, minimax(boardArr, depth+1, false, aiPlayer, human)); boardArr[i]=null; }
+        }
+        return best;
+      } else {
+        let best = Infinity;
+        for(let i=0;i<9;i++){
+          if(!boardArr[i]){ boardArr[i]=human; best = Math.min(best, minimax(boardArr, depth+1, true, aiPlayer, human)); boardArr[i]=null; }
+        }
+        return best;
+      }
+    }
+
+    // Hint: suggest a move for current player (uses same minimax)
+    function hint(){
+      if(!running) return;
+      const player = current;
+      let move;
+      if(modeEl.value==='pvc' && player==='O') move = findBestMove(state, 'O');
+      else if(modeEl.value==='pvc' && player==='X') move = findBestMoveForPlayer(state, 'X');
+      else move = findBestMoveForPlayer(state, player);
+
+      if(move!=null){
+        const el = boardEl.querySelector(`[data-i='${move}']`);
+        if(el){
+          const old = el.style.boxShadow;
+          el.style.boxShadow = 'inset 0 0 0 4px rgba(250,
